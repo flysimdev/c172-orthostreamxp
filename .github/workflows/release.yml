@@ -1,0 +1,43 @@
+# Publishes a release when a version tag is pushed:
+#   git tag v1.0.1
+#   git push origin v1.0.1
+# The release gets one asset, OrthoStreamXP_C172_liveries-<tag>.zip, holding the livery folder.
+# OrthoStreamXP's Add-ons page installs the zip of the newest full release. A tag with a hyphen
+# (v1.1.0-beta) makes a pre-release, which the Add-ons page does not offer.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  LIVERY: OrthoStreamXP_C172_liveries
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the livery folder
+        run: |
+          test -d "$LIVERY/objects" || { echo "::error::$LIVERY/objects is missing"; exit 1; }
+          ls "$LIVERY"/*_icon11.png > /dev/null || { echo "::error::$LIVERY has no *_icon11.png icon"; exit 1; }
+
+      - name: Zip the livery
+        run: |
+          zip -r -X "$LIVERY-$GITHUB_REF_NAME.zip" "$LIVERY" -x '*.DS_Store' '*Thumbs.db' '*desktop.ini'
+          unzip -l "$LIVERY-$GITHUB_REF_NAME.zip"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" "$LIVERY-$GITHUB_REF_NAME.zip" \
+            --title "OrthoStreamXP Cessna 172 Livery $GITHUB_REF_NAME" \
+            --generate-notes --verify-tag $prerelease
